@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import FeatureTutorialModal from "@/components/FeatureTutorialModal";
+import ArLensCanvas, { ArLensType } from "@/components/ArLensCanvas";
 
 interface DM {
   id: string;

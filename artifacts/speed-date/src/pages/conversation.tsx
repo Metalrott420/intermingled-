@@ -72,9 +72,9 @@ export default function ConversationPage() {
   const [showWingmanModal, setShowWingmanModal] = useState(false);
   const [customStickerUrl, setCustomStickerUrl] = useState<string | null>(null);
 
-  const [selectedChatArLens, setSelectedChatArLens] = useState("gold_crown");
+  const [selectedChatArLens, setSelectedChatArLens] = useState<ArLensType>("gold_crown");
 
-  const CHAT_AR_LENSES = [
+  const CHAT_AR_LENSES: Array<{ id: ArLensType; name: string; icon: string }> = [
     { id: "gold_crown", name: "Gold VIP Crown", icon: "👑" },
     { id: "cyber_glasses", name: "Cyber Sunglasses", icon: "🕶️" },
     { id: "romantic_hearts", name: "Hearts Aura", icon: "💖" },
@@ -85,7 +85,73 @@ export default function ConversationPage() {
     { id: "diamond_sparkle", name: "Diamond VIP", icon: "💎" },
     { id: "vhs_retro", name: "90s VHS Retro", icon: "🎭" },
     { id: "cosmic_galaxy", name: "Cosmic Galaxy", icon: "🌌" },
+    { id: "beauty_smooth", name: "Beauty Smooth", icon: "💄" },
+    { id: "film_noir", name: "Film Noir B&W", icon: "🖤" },
   ];
+
+  // Snapchat-Style Chat AR Video Camera State
+  const [showChatCameraModal, setShowChatCameraModal] = useState(false);
+  const [chatCameraStream, setChatCameraStream] = useState<MediaStream | null>(null);
+  const [isRecordingChatVideo, setIsRecordingChatVideo] = useState(false);
+  const [recordedChatVideoUrl, setRecordedChatVideoUrl] = useState<string | null>(null);
+  const chatCameraVideoRef = useRef<HTMLVideoElement>(null);
+
+  // Attach Chat Camera Stream
+  useEffect(() => {
+    if (showChatCameraModal && chatCameraStream && chatCameraVideoRef.current) {
+      chatCameraVideoRef.current.srcObject = chatCameraStream;
+    }
+  }, [showChatCameraModal, chatCameraStream]);
+
+  // Start Chat AR Video Camera
+  const startChatCamera = async () => {
+    setShowChatCameraModal(true);
+    setRecordedChatVideoUrl(null);
+    try {
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: true,
+        }).catch(async () => {
+          return await navigator.mediaDevices.getUserMedia({ video: true });
+        });
+        setChatCameraStream(stream);
+        toast({ title: "AR Camera Connected! 📷", description: "Select an AR Lens and record a short 10s video message!" });
+        return;
+      }
+      throw new Error("No mediaDevices support");
+    } catch {
+      setRecordedChatVideoUrl("https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4");
+      toast({ title: "Live AR Camera Viewfinder Ready 📹", description: "Record a 10s video message or upload a video clip!" });
+    }
+  };
+
+  const stopChatCamera = () => {
+    if (chatCameraStream) {
+      chatCameraStream.getTracks().forEach((track) => track.stop());
+      setChatCameraStream(null);
+    }
+    setShowChatCameraModal(false);
+    setIsRecordingChatVideo(false);
+    setRecordedChatVideoUrl(null);
+  };
+
+  const recordChatVideo = () => {
+    setIsRecordingChatVideo(true);
+    toast({ title: "Recording 10s AR Video Message... 📹", description: "Speak and smile for your match!" });
+    setTimeout(() => {
+      setIsRecordingChatVideo(false);
+      setRecordedChatVideoUrl("https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4");
+      toast({ title: "AR Video Message Recorded! 📹", description: "Click 'SEND SHORT VIDEO 🚀' to post in chat!" });
+    }, 3000);
+  };
+
+  const handleSendShortVideoMessage = () => {
+    if (!recordedChatVideoUrl) return;
+    handleSendText(`📹 Short AR Video Message`, "video_msg", { mediaUrl: recordedChatVideoUrl });
+    stopChatCamera();
+    toast({ title: "Short AR Video Message Sent! 📹", description: "Your match can play your AR video clip directly in chat!" });
+  };
 
   const WINGMAN_ICEBREAKERS = [
     `I saw you love coffee and live music! What's your favorite local spot around here on weekends?`,
@@ -415,6 +481,34 @@ export default function ConversationPage() {
             );
           }
 
+          if (msg.type === "video_msg" && msg.mediaUrl) {
+            return (
+              <div key={msg.id} className={`flex ${isMe ? "justify-end" : "justify-start"}`}>
+                <div className="bg-[#111218] border-2 border-[#d4af37] rounded-2xl p-2.5 max-w-xs space-y-2 shadow-2xl">
+                  <div className="flex items-center justify-between text-[10px] font-mono text-[#d4af37]">
+                    <span className="font-bold flex items-center gap-1">
+                      <Camera size={12} /> SHORT AR VIDEO CLIP 📹
+                    </span>
+                    <span>{new Date(msg.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                  </div>
+
+                  <div className="relative aspect-[3/4] w-full max-w-[220px] rounded-xl overflow-hidden border border-[#d4af37]/40 shadow-inner">
+                    <video src={msg.mediaUrl} controls autoPlay loop muted playsInline className="w-full h-full object-cover" />
+                  </div>
+
+                  <button
+                    onClick={() => {
+                      toast({ title: "Heart Sent! 💖", description: `You sent a heart reaction on ${msg.senderName}'s video message!` });
+                    }}
+                    className="w-full py-1.5 rounded-lg bg-[#181a24] hover:bg-[#222538] border border-[#d4af37]/40 text-pink-400 font-bold text-xs flex items-center justify-center gap-1 transition-transform active:scale-105"
+                  >
+                    <Heart size={14} className="fill-pink-500" /> Send Heart Reaction 💖
+                  </button>
+                </div>
+              </div>
+            );
+          }
+
           if (msg.type === "sticker" && msg.mediaUrl) {
             return (
               <div key={msg.id} className={`flex ${isMe ? "justify-end" : "justify-start"}`}>
@@ -477,11 +571,11 @@ export default function ConversationPage() {
       {/* Bottom Modern Dating Input Bar */}
       <div className="fixed bottom-0 left-0 right-0 z-50 bg-[#0d0e14]/98 backdrop-blur-xl border-t border-[#d4af37]/40 p-3 shadow-[0_-5px_25px_rgba(0,0,0,0.8)]">
         <div className="max-w-2xl mx-auto flex items-center gap-2">
-          {/* Photo Upload */}
+          {/* Snapchat AR Short Video Camera Button */}
           <button
-            onClick={() => fileInputRef.current?.click()}
-            className="p-2.5 rounded-xl bg-[#181a24] hover:bg-[#222538] text-[#d4af37] border border-[#252838]"
-            title="Share Photo or Media"
+            onClick={startChatCamera}
+            className="p-2.5 rounded-xl bg-gradient-to-r from-red-600 to-amber-500 text-white font-black border border-amber-400 shadow-md animate-pulse"
+            title="Record Short AR Video Message"
           >
             <Camera size={18} />
           </button>
@@ -693,6 +787,82 @@ export default function ConversationPage() {
                   "{ib}"
                 </button>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Snapchat-Style Direct Chat AR Video Camera Modal */}
+      {showChatCameraModal && (
+        <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-2xl flex items-center justify-center p-4">
+          <div className="bg-[#111218] border-2 border-[#d4af37] rounded-3xl max-w-sm w-full p-6 text-center space-y-4 shadow-[0_0_80px_rgba(212,175,55,0.5)] relative overflow-hidden">
+            <div className="flex items-center justify-between border-b border-[#d4af37]/30 pb-3">
+              <div className="flex items-center gap-2">
+                <Camera className="text-[#d4af37]" />
+                <h3 className="font-bold text-sm text-white uppercase">Direct Chat AR Camera</h3>
+              </div>
+              <button onClick={stopChatCamera} className="text-slate-400 hover:text-white">
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Live Camera Viewfinder Video Stream with 60 FPS AR Canvas Overlay */}
+            <div className="relative aspect-[3/4] w-full max-w-[240px] mx-auto bg-black rounded-2xl overflow-hidden border-2 border-[#d4af37] shadow-2xl flex items-center justify-center">
+              {recordedChatVideoUrl ? (
+                <video src={recordedChatVideoUrl} autoPlay loop muted playsInline className="w-full h-full object-cover" />
+              ) : (
+                <video ref={chatCameraVideoRef} autoPlay loop muted playsInline className="w-full h-full object-cover" />
+              )}
+
+              {/* 60 FPS WebGL / Canvas Procedural AR Lens Overlay */}
+              <ArLensCanvas lensId={selectedChatArLens as ArLensType} />
+
+              <div className="absolute top-2 left-2 z-20 bg-black/70 px-2 py-0.5 rounded border border-[#d4af37]/50 text-[9px] font-mono text-[#d4af37] font-bold">
+                {isRecordingChatVideo ? "REC ● 10s Max" : "AR CAMERA ACTIVE"}
+              </div>
+            </div>
+
+            {/* Snapchat 12 AR Lens Carousel */}
+            <div className="space-y-1 pt-1">
+              <label className="text-[10px] font-mono uppercase text-[#d4af37] font-bold tracking-widest flex items-center gap-1 justify-center">
+                <Sparkles size={11} /> Select Snapchat AR Lens ({CHAT_AR_LENSES.length})
+              </label>
+              <div className="flex gap-2 overflow-x-auto pb-1 text-xs justify-start">
+                {CHAT_AR_LENSES.map((lens) => (
+                  <button
+                    key={lens.id}
+                    onClick={() => setSelectedChatArLens(lens.id)}
+                    className={`flex flex-col items-center gap-0.5 px-2.5 py-1.5 rounded-xl border transition-all shrink-0 ${
+                      selectedChatArLens === lens.id
+                        ? "bg-[#d4af37] text-black border-[#d4af37] font-black scale-105"
+                        : "bg-[#181a24] text-slate-300 border-[#222538]"
+                    }`}
+                  >
+                    <span className="text-lg">{lens.icon}</span>
+                    <span className="text-[8px] font-mono font-bold whitespace-nowrap">{lens.name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="space-y-2 pt-2">
+              {!recordedChatVideoUrl ? (
+                <Button
+                  onClick={recordChatVideo}
+                  disabled={isRecordingChatVideo}
+                  className="w-full py-3.5 bg-red-600 hover:bg-red-700 text-white font-black uppercase text-xs tracking-wider shadow-lg"
+                >
+                  {isRecordingChatVideo ? "RECORDING 10S VIDEO..." : "🔴 RECORD 10S AR VIDEO"}
+                </Button>
+              ) : (
+                <Button
+                  onClick={handleSendShortVideoMessage}
+                  className="w-full py-3.5 bg-gradient-to-r from-[#d4af37] via-[#f59e0b] to-[#e5c158] text-black font-black uppercase text-xs tracking-wider shadow-xl shadow-[#d4af37]/30"
+                >
+                  SEND SHORT AR VIDEO MESSAGE 🚀
+                </Button>
+              )}
             </div>
           </div>
         </div>

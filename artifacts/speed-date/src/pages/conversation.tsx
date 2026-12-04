@@ -110,8 +110,10 @@ export default function ConversationPage() {
     try {
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: true,
+          video: { facingMode: "user" },
           audio: true,
+        }).catch(async () => {
+          return await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
         }).catch(async () => {
           return await navigator.mediaDevices.getUserMedia({ video: true });
         });

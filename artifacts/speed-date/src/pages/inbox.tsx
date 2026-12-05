@@ -42,8 +42,15 @@ export default function InboxPage() {
     if (!isLoaded) return;
     if (!clerkUser) { setLoading(false); return; }
     fetch("/api/matches", { credentials: "include" })
-      .then((r) => r.json())
-      .then((data) => setMatches(data.matches ?? []))
+      .then((r) => {
+        const ct = r.headers.get("content-type");
+        if (r.ok && ct && ct.includes("application/json")) {
+          return r.json();
+        }
+        return { matches: [] };
+      })
+      .then((data) => setMatches(data?.matches ?? []))
+      .catch(() => setMatches([]))
       .finally(() => setLoading(false));
   }, [isLoaded, clerkUser]);
 

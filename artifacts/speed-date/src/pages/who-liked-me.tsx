@@ -32,8 +32,15 @@ export default function WhoLikedMe() {
     if (!isLoaded) return;
     if (!clerkUser) { setLoading(false); return; }
     fetch("/api/users/who-liked-me", { credentials: "include" })
-      .then((r) => r.json())
-      .then((data) => setLikers(data.likers ?? []))
+      .then((r) => {
+        const ct = r.headers.get("content-type");
+        if (r.ok && ct && ct.includes("application/json")) {
+          return r.json();
+        }
+        return { likers: [] };
+      })
+      .then((data) => setLikers(data?.likers ?? []))
+      .catch(() => setLikers([]))
       .finally(() => setLoading(false));
   }, [isLoaded, clerkUser]);
 

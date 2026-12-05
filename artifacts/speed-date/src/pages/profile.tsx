@@ -55,37 +55,92 @@ function getPhotoSrc(src?: string): string {
   return `/api/storage${src}`;
 }
 
-function PhotoGrid({ photos, onAdd, onRemove, uploading }: {
-  photos: string[]; onAdd: (f: File) => void; onRemove: (p: string) => void; uploading: boolean;
+function compressAndOptimizeImage(file: File, maxWidth = 1024, maxHeight = 1024, quality = 0.85): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        let w = img.width;
+        let h = img.height;
+
+        if (w > maxWidth || h > maxHeight) {
+          if (w > h) {
+            h = Math.round((h * maxWidth) / w);
+            w = maxWidth;
+          } else {
+            w = Math.round((w * maxHeight) / h);
+            h = maxHeight;
+          }
+        }
+
+        canvas.width = w;
+        canvas.height = h;
+
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(e.target?.result as string);
+          return;
+        }
+
+        ctx.drawImage(img, 0, 0, w, h);
+        const compressedDataUrl = canvas.toDataURL("image/jpeg", quality);
+        resolve(compressedDataUrl);
+      };
+      img.onerror = () => reject(new Error("Image load error"));
+      img.src = e.target?.result as string;
+    };
+    reader.onerror = (err) => reject(err);
+    reader.readAsDataURL(file);
+  });
+}
+
+function PhotoGrid({ photos, onAdd, onSelectPhoto, uploading }: {
+  photos: string[]; onAdd: (f: File) => void; onSelectPhoto: (p: string, i: number) => void; uploading: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const slots = Array.from({ length: 12 });
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+      onAdd(e.dataTransfer.files[0]);
+    }
+  };
+
   return (
-    <div className="grid grid-cols-3 gap-2">
+    <div
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={handleDrop}
+      className="grid grid-cols-3 gap-2"
+    >
       {slots.map((_, i) => {
         const photo = photos[i];
         if (photo) {
           return (
-            <div key={i} className="relative aspect-square rounded-xl overflow-hidden group bg-card border border-border">
+            <button
+              key={i}
+              onClick={() => onSelectPhoto(photo, i)}
+              className="relative aspect-square rounded-xl overflow-hidden group bg-card border-2 border-[#d4af37]/30 hover:border-[#d4af37] transition-all cursor-pointer shadow-md"
+            >
               <img
                 src={getPhotoSrc(photo)}
                 alt={`Photo ${i + 1}`}
                 onError={(e) => {
                   (e.target as HTMLImageElement).src = "/logo-192.png";
                 }}
-                className="w-full h-full object-cover"
+                className="w-full h-full object-cover group-hover:scale-105 transition-transform"
               />
-              <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                <button onClick={() => onRemove(photo)} className="p-2 rounded-full bg-destructive/90 hover:bg-destructive text-white transition-colors">
-                  <Trash2 size={14} />
-                </button>
+              <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-xs text-white font-bold font-mono">
+                Manage ⚙️
               </div>
               {i === 0 && (
-                <div className="absolute top-2 left-2 bg-secondary/90 text-secondary-foreground text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded font-mono">
+                <div className="absolute top-2 left-2 bg-[#d4af37] text-black text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded shadow">
                   MAIN
                 </div>
               )}
-            </div>
+            </button>
           );
         }
         const isNext = i === photos.length;
@@ -95,16 +150,24 @@ function PhotoGrid({ photos, onAdd, onRemove, uploading }: {
             onClick={() => isNext && inputRef.current?.click()}
             disabled={!isNext || uploading}
             className={cn(
-              "aspect-square rounded-xl border-2 border-dashed flex items-center justify-center transition-all",
+              "aspect-square rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-1 transition-all",
               isNext
-                ? "border-primary/40 hover:border-primary hover:bg-primary/5 cursor-pointer"
+                ? "border-[#d4af37]/60 hover:border-[#d4af37] hover:bg-[#d4af37]/10 cursor-pointer shadow-md"
                 : "border-border/20 cursor-default opacity-30",
             )}
           >
             {isNext && (
-              uploading
-                ? <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-                : <Plus size={18} className="text-muted-foreground" />
+              uploading ? (
+                <div className="flex flex-col items-center gap-1">
+                  <div className="w-5 h-5 border-2 border-[#d4af37] border-t-transparent rounded-full animate-spin" />
+                  <span className="text-[8px] font-mono text-[#d4af37]">Optimizing...</span>
+                </div>
+              ) : (
+                <>
+                  <Plus size={20} className="text-[#d4af37]" />
+                  <span className="text-[9px] font-mono font-bold text-[#d4af37] uppercase">Add Photo</span>
+                </>
+              )
             )}
           </button>
         );
@@ -703,8 +766,13 @@ export default function ProfilePage() {
               </label>
               {!hasPhotos && <span className="text-[10px] text-secondary font-mono">Add at least 1 to start matching</span>}
             </div>
-            <PhotoGrid photos={profile?.photos ?? []} onAdd={handleAddPhoto} onRemove={handleRemovePhoto} uploading={uploading} />
-            <p className="text-xs text-muted-foreground font-mono">Up to 12 photos · First photo is your main profile picture</p>
+            <PhotoGrid
+              photos={profile?.photos ?? []}
+              onAdd={handleAddPhoto}
+              onSelectPhoto={(url, index) => setSelectedPhotoForModal({ url, index })}
+              uploading={uploading}
+            />
+            <p className="text-xs text-muted-foreground font-mono">Up to 12 photos · Tap any photo card to manage or set main picture</p>
           </div>
 
           {/* Links */}
@@ -758,6 +826,53 @@ export default function ProfilePage() {
             </button>
           </div>
         </div>
+
+        {/* Photo Management & Lightbox Preview Modal */}
+        {selectedPhotoForModal && (
+          <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-xl flex items-center justify-center p-4">
+            <div className="bg-[#111218] border-2 border-[#d4af37] rounded-3xl max-w-sm w-full p-6 text-center space-y-4 shadow-2xl relative overflow-hidden">
+              <div className="flex items-center justify-between border-b border-[#d4af37]/30 pb-3">
+                <div className="flex items-center gap-2">
+                  <Camera className="text-[#d4af37]" />
+                  <h3 className="font-bold text-sm text-white uppercase">
+                    Photo Options (Slot {selectedPhotoForModal.index + 1})
+                  </h3>
+                </div>
+                <button onClick={() => setSelectedPhotoForModal(null)} className="text-slate-400 hover:text-white">
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="relative aspect-square w-full max-w-[220px] mx-auto rounded-2xl overflow-hidden border-2 border-[#d4af37] shadow-xl">
+                <img src={getPhotoSrc(selectedPhotoForModal.url)} alt="Selected Photo" className="w-full h-full object-cover" />
+                {selectedPhotoForModal.index === 0 && (
+                  <Badge className="absolute top-2 left-2 bg-[#d4af37] text-black font-black uppercase text-[9px]">
+                    MAIN COVER PHOTO ⭐
+                  </Badge>
+                )}
+              </div>
+
+              <div className="space-y-2 pt-2">
+                {selectedPhotoForModal.index > 0 && (
+                  <Button
+                    onClick={() => handleSetMainPhoto(selectedPhotoForModal.index)}
+                    className="w-full py-3 bg-gradient-to-r from-[#d4af37] to-[#f59e0b] text-black font-black uppercase text-xs"
+                  >
+                    ⭐ Set as Main Profile Picture
+                  </Button>
+                )}
+
+                <Button
+                  onClick={() => handleRemovePhoto(selectedPhotoForModal.url)}
+                  variant="destructive"
+                  className="w-full py-3 bg-red-950/80 border border-red-800 text-red-300 font-bold uppercase text-xs hover:bg-red-900"
+                >
+                  🗑️ Remove Photo
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   </div>

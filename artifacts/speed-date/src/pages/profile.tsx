@@ -254,6 +254,7 @@ export default function ProfilePage() {
   const [uploading, setUploading] = useState(false);
   const [ageError, setAgeError] = useState<string | null>(null);
   const [showReport, setShowReport] = useState(false);
+  const [selectedPhotoForModal, setSelectedPhotoForModal] = useState<{ url: string; index: number } | null>(null);
 
   const [tutorialsEnabled, setTutorialsEnabled] = useState<boolean>(() => {
     return localStorage.getItem("intermingled_tutorials_enabled") !== "false";
